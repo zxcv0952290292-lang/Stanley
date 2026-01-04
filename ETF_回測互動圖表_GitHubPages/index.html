@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ETF 回測互動圖表｜上傳資料版（Netlify）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root{
+      --bg:#0b0f17; --card:rgba(255,255,255,.04); --bd:rgba(255,255,255,.10);
+      --bd2:rgba(255,255,255,.18); --tx:#eaf0ff; --muted:rgba(234,240,255,.72);
+      --good:#5eead4; --warn:#fbbf24;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Noto Sans TC",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--tx)}
+    header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg, rgba(11,15,23,.92), rgba(11,15,23,.72));backdrop-filter: blur(10px);border-bottom:1px solid var(--bd)}
+    .hwrap{max-width:1180px;margin:0 auto;padding:18px 18px}
+    h1{margin:0;font-size:18px;letter-spacing:.4px}
+    .sub{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.6}
+    .wrap{max-width:1180px;margin:0 auto;padding:16px 18px 24px}
+    .grid{display:grid;grid-template-columns: 360px 1fr;gap:14px}
+    @media(max-width: 980px){.grid{grid-template-columns:1fr}}
+    .card{border:1px solid var(--bd);background:var(--card);border-radius:16px;padding:14px}
+    .card h2{margin:0 0 8px 0;font-size:14px}
+    .muted{color:var(--muted);font-size:12px;line-height:1.5}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .btn{appearance:none;border:1px solid var(--bd2);background:rgba(255,255,255,.06);color:var(--tx);
+         padding:9px 11px;border-radius:12px;cursor:pointer;font-weight:600;font-size:12px}
+    .btn:hover{background:rgba(255,255,255,.10)}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn.primary{border-color:rgba(94,234,212,.38);background:rgba(94,234,212,.10)}
+    .btn.primary:hover{background:rgba(94,234,212,.16)}
+    .pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--bd);background:rgba(255,255,255,.03);
+          padding:7px 10px;border-radius:999px;font-size:12px;color:var(--muted)}
+    .pill b{color:var(--tx)}
+    .drop{
+      border:1.5px dashed rgba(255,255,255,.22);
+      background:rgba(255,255,255,.03);
+      border-radius:16px;padding:14px;
+      display:flex;gap:12px;align-items:center;justify-content:space-between;
+      transition:.15s ease;cursor:pointer
+    }
+    .drop:hover{border-color:rgba(94,234,212,.50);background:rgba(94,234,212,.06)}
+    .drop.drag{border-color:rgba(94,234,212,.65);background:rgba(94,234,212,.10)}
+    .drop .title{font-weight:700;font-size:13px}
+    .drop .hint{font-size:12px;color:var(--muted);margin-top:3px}
+    input[type="file"]{display:none}
+    .field{display:flex;flex-direction:column;gap:6px}
+    .field label{font-size:12px;color:var(--muted)}
+    input[type="text"], input[type="number"], select{
+      width:100%;padding:10px 10px;border-radius:12px;border:1px solid var(--bd);
+      background:rgba(255,255,255,.03);color:var(--tx);outline:none
+    }
+    .mini{font-size:11px;color:var(--muted)}
+    .list{max-height:280px;overflow:auto;border-radius:14px;border:1px solid var(--bd);padding:8px;background:rgba(0,0,0,.12)}
+    .item{display:flex;gap:10px;align-items:flex-start;padding:8px 8px;border-radius:12px}
+    .item:hover{background:rgba(255,255,255,.05)}
+    .item input{margin-top:2px}
+    .sym{font-weight:700;font-size:12px}
+    .desc{font-size:11px;color:var(--muted);line-height:1.35;margin-top:2px}
+    .chips{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border-radius:999px;
+          border:1px solid var(--bd);background:rgba(255,255,255,.03);cursor:pointer;font-size:12px;color:var(--muted)}
+    .chip.on{border-color:rgba(94,234,212,.40);background:rgba(94,234,212,.10);color:var(--tx)}
+    .split{height:1px;background:rgba(255,255,255,.08);margin:12px 0}
+    .chartCard{border:1px solid var(--bd);background:rgba(255,255,255,.03);border-radius:16px;padding:10px}
+    #chart{height:520px}
+    .kpi{display:grid;grid-template-columns: repeat(3,1fr);gap:10px;margin-top:10px}
+    @media(max-width: 980px){.kpi{grid-template-columns:1fr}}
+    .kbox{border:1px solid var(--bd);background:rgba(255,255,255,.03);border-radius:14px;padding:10px}
+    .kbox .t{font-size:11px;color:var(--muted)}
+    .kbox .v{margin-top:4px;font-weight:800}
+    table{width:100%;border-collapse:separate;border-spacing:0 8px}
+    th{font-size:11px;color:var(--muted);text-align:left;padding:0 8px}
+    td{padding:10px 8px;border-top:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.14)}
+    tr td:first-child{border-left:1px solid rgba(255,255,255,.06);border-top-left-radius:12px;border-bottom-left-radius:12px}
+    tr td:last-child{border-right:1px solid rgba(255,255,255,.06);border-top-right-radius:12px;border-bottom-right-radius:12px}
+    .right{text-align:right}
+    .good{color:var(--good);font-weight:700}
+    .warn{color:var(--warn);font-weight:700}
+    .footer{margin-top:10px;color:var(--muted);font-size:12px;line-height:1.6}
+    .link{color:var(--good);text-decoration:none;border-bottom:1px dashed rgba(94,234,212,.45)}
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="hwrap">
+    <h1>ETF 回測互動圖表｜用「上傳檔案」的方式玩（更順手）</h1>
+    <div class="sub">
+      ① 把 CSV 拖進來 → ② 勾你要看的 ETF → ③ 一鍵看「累積報酬 / 價格」＋「定期定額試算」。<br>
+      支援兩種 CSV：<b>寬表</b>（Date, SPY, QQQ, 0050…）或 <b>長表</b>（Date, Ticker, Price）。
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="grid">
+
+    <!-- Left Panel -->
+    <div class="card">
+      <h2>1) 上傳資料（CSV）</h2>
+
+      <div id="drop" class="drop" role="button" tabindex="0" aria-label="上傳 CSV">
+        <div>
+          <div class="title">拖曳上傳，或點一下選檔</div>
+          <div class="hint">檔案只在你的瀏覽器內處理，不會上傳到伺服器。</div>
+        </div>
+        <div class="pill"><b>選檔</b> ⤒</div>
+      </div>
+
+      <input id="file" type="file" accept=".csv,text/csv" />
+      <div class="row" style="margin-top:10px">
+        <button id="btnSample" class="btn">載入範例資料</button>
+        <a class="btn" href="./sample_prices.csv" download>下載範例CSV</a>
+      </div>
+
+      <div class="split"></div>
+
+      <h2>2) 挑你要比較的 ETF</h2>
+      <div class="muted" id="status">尚未載入資料：先上傳 CSV 或載入範例。</div>
+
+      <div style="margin-top:10px" class="field">
+        <label>類型篩選（可多選）</label>
+        <div id="chips" class="chips"></div>
+        <div class="mini">你也可以不選類型，直接用下方搜尋勾選。</div>
+      </div>
+
+      <div style="margin-top:10px" class="field">
+        <label>搜尋（代碼/名稱）</label>
+        <input id="q" type="text" placeholder="例如：SPY / QQQ / 0050 / 半導體 / 高股息…" />
+      </div>
+
+      <div style="margin-top:10px" class="row">
+        <button id="btnAll" class="btn">全選（目前清單）</button>
+        <button id="btnNone" class="btn">清空</button>
+      </div>
+
+      <div style="margin-top:10px" class="list" id="list"></div>
+
+      <div class="split"></div>
+
+      <h2>3) 顯示模式</h2>
+      <div class="row">
+        <button class="btn primary" data-view="return" id="viewReturn">累積報酬（%）</button>
+        <button class="btn" data-view="price" id="viewPrice">價格（Price/NAV）</button>
+      </div>
+      <div class="mini" style="margin-top:8px">累積報酬以各檔「第一筆可用價格」為基準=100。</div>
+
+      <div class="split"></div>
+
+      <h2>4) 定期定額試算（可選）</h2>
+      <div class="field">
+        <label>每月投入金額（同幣別；0 代表不試算）</label>
+        <input id="monthly" type="number" min="0" step="100" value="0" placeholder="例如：3000" />
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnCalc" class="btn primary" disabled>計算 DCA 結果</button>
+        <button id="btnReset" class="btn">重設</button>
+      </div>
+      <div class="mini" style="margin-top:8px">
+        規則：每月第一個交易日買入（用該日價格），最後一天估值。若缺價位會找下一個可用日期。
+      </div>
+
+    </div>
+
+    <!-- Right Panel -->
+    <div>
+      <div class="chartCard">
+        <div class="row" style="justify-content:space-between">
+          <div class="pill"><b id="selCount">0</b> 檔已選</div>
+          <div class="pill">期間：<b id="range">—</b></div>
+        </div>
+        <div id="chart"></div>
+
+        <div class="kpi" id="kpi" style="display:none">
+          <div class="kbox"><div class="t">總投入</div><div class="v" id="k_in">—</div></div>
+          <div class="kbox"><div class="t">期末資產</div><div class="v" id="k_out">—</div></div>
+          <div class="kbox"><div class="t">總獲利 / 報酬率</div><div class="v" id="k_p">—</div></div>
+        </div>
+
+        <div id="tableWrap" style="margin-top:12px;display:none">
+          <table>
+            <thead>
+              <tr>
+                <th>ETF</th>
+                <th class="right">投入</th>
+                <th class="right">期末</th>
+                <th class="right">獲利</th>
+                <th class="right">IRR(年化)</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div class="footer">
+            小提醒：DCA 的年化用 IRR（內部報酬率）估算，比「直接拿期末/總投入算 CAGR」更貼近真實資金流。<br>
+            如果你要更「投資教學感」，把這頁嵌進 Notion/網站，再搭配你上面那張 ETF 表格，就很像一個互動工具箱了。
+          </div>
+        </div>
+
+      </div>
+
+      <div class="footer">
+        欄位格式小抄：<br>
+        • 寬表：<code>Date,SPY,QQQ,VOO</code>（每列一個日期）<br>
+        • 長表：<code>Date,Ticker,Price</code>（同一天多列不同 Ticker）<br>
+        需要我幫你把「2005–2025 的回測資料」整理成一個可上傳的 CSV 樣板，也可以直接丟你現有檔案格式，我幫你對齊欄位。
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/** ========= 0) Static metadata (your table -> categories) ========= **/
+const META = {
+  // US core
+  "SPY": {name:"S&P 500 核心", cat:"美股｜核心"},
+  "VOO": {name:"S&P 500 核心", cat:"美股｜核心"},
+  "VTI": {name:"全市場核心", cat:"美股｜核心"},
+  "ITOT":{name:"全市場核心", cat:"美股｜核心"},
+  "QQQ": {name:"Nasdaq-100 進攻", cat:"美股｜進攻"},
+  "QQQM":{name:"Nasdaq-100 進攻", cat:"美股｜進攻"},
+  "DIA": {name:"道瓊核心", cat:"美股｜核心"},
+  "IWM": {name:"小型股", cat:"美股｜進攻"},
+  "SOXX":{name:"半導體", cat:"美股｜產業"},
+  "SMH": {name:"半導體", cat:"美股｜產業"},
+  "SOXQ":{name:"半導體", cat:"美股｜產業"},
+  "SCHD":{name:"股息品質", cat:"美股｜股息"},
+  "VIG": {name:"股息成長", cat:"美股｜股息"},
+  "NOBL":{name:"股息貴族", cat:"美股｜股息"},
+  "JEPI":{name:"覆蓋式收益", cat:"美股｜股息"},
+  "JEPQ":{name:"覆蓋式收益", cat:"美股｜股息"},
+  "PFF": {name:"特別股", cat:"美股｜利率敏感"},
+  "BND": {name:"債券", cat:"美股｜防守"},
+  "SGOV":{name:"超短債", cat:"美股｜防守"},
+
+  // US sectors (SPDR)
+  "XLK": {name:"Technology", cat:"美股｜產業"},
+  "XLF": {name:"Financials", cat:"美股｜產業"},
+  "XLV": {name:"Health Care", cat:"美股｜產業"},
+  "XLY": {name:"Cons. Discretionary", cat:"美股｜產業"},
+  "XLC": {name:"Comm. Services", cat:"美股｜產業"},
+  "XLP": {name:"Consumer Staples", cat:"美股｜產業"},
+  "XLE": {name:"Energy", cat:"美股｜產業"},
+  "XLI": {name:"Industrials", cat:"美股｜產業"},
+  "XLU": {name:"Utilities", cat:"美股｜產業"},
+  "XLB": {name:"Materials", cat:"美股｜產業"},
+  "XLRE":{name:"Real Estate", cat:"美股｜產業"},
+
+  // TW ETFs (use numbers as keys; your csv can be "0050" or "0050.TW"—we'll normalize)
+  "0050": {name:"元大台灣50", cat:"台股｜大盤"},
+  "006208":{name:"富邦台50", cat:"台股｜大盤"},
+  "0051": {name:"元大中型100", cat:"台股｜成長"},
+  "0056": {name:"元大高股息", cat:"台股｜股息"},
+  "00878":{name:"國泰永續高股息", cat:"台股｜股息"},
+  "00713":{name:"元大高息低波", cat:"台股｜股息"},
+  "00712":{name:"復華富時不動產", cat:"台股｜利率敏感"},
+  "00919":{name:"群益台灣精選高息", cat:"台股｜股息"},
+  "00915":{name:"凱基優選高股息30", cat:"台股｜股息"},
+  "00918":{name:"大華優利高填息30", cat:"台股｜股息"},
+  "00891":{name:"中信關鍵半導體", cat:"台股｜產業"},
+  "00929":{name:"復華台灣科技優息", cat:"台股｜產業"},
+  "00934":{name:"統一台灣高息動能", cat:"台股｜股息"},
+  "00936":{name:"元大台灣價值高息", cat:"台股｜股息"},
+  "00939":{name:"中信成長高股息", cat:"台股｜股息"},
+  "00940":{name:"台新永續高息中小", cat:"台股｜股息"}
+};
+
+const ALL_CATS = Array.from(new Set(Object.values(META).map(x=>x.cat))).sort();
+
+/** ========= 1) State ========= **/
+let data = null; // {dates: [Date], series: {SYM: {x:[Date], y:[number|null]}}}
+let selectedSyms = new Set();
+let selectedCats = new Set(ALL_CATS); // default all
+let viewMode = "return";
+
+/** ========= 2) DOM ========= **/
+const $ = (id)=>document.getElementById(id);
+const drop = $("drop");
+const file = $("file");
+const status = $("status");
+const chips = $("chips");
+const list = $("list");
+const q = $("q");
+const btnSample = $("btnSample");
+const btnAll = $("btnAll");
+const btnNone = $("btnNone");
+const viewReturn = $("viewReturn");
+const viewPrice = $("viewPrice");
+const btnCalc = $("btnCalc");
+const btnReset = $("btnReset");
+const monthly = $("monthly");
+const selCount = $("selCount");
+const range = $("range");
+const kpi = $("kpi");
+const k_in = $("k_in");
+const k_out = $("k_out");
+const k_p = $("k_p");
+const tableWrap = $("tableWrap");
+const tbody = $("tbody");
+
+/** ========= 3) Helpers ========= **/
+function fmt(n){
+  if(!isFinite(n)) return "—";
+  const abs = Math.abs(n);
+  if(abs >= 1e9) return (n/1e9).toFixed(2) + "B";
+  if(abs >= 1e6) return (n/1e6).toFixed(2) + "M";
+  if(abs >= 1e3) return (n/1e3).toFixed(2) + "K";
+  return n.toFixed(2);
+}
+function fmtMoney(n){
+  if(!isFinite(n)) return "—";
+  return n.toLocaleString("zh-Hant", {maximumFractionDigits:0});
+}
+function normSym(sym){
+  // allow "0050.TW" -> "0050"
+  const s = String(sym||"").trim();
+  const m = s.match(/^(\d{4,5})(?:\.[A-Za-z]+)?$/);
+  if(m) return m[1];
+  return s.toUpperCase();
+}
+function guessDate(v){
+  // accept "YYYY-MM-DD" or "YYYY/MM/DD"
+  if(v instanceof Date) return v;
+  const s = String(v||"").trim();
+  const t = s.replaceAll("/","-");
+  const d = new Date(t);
+  return isNaN(d.getTime()) ? null : d;
+}
+function nearestIndex(arrDates, targetDate){
+  // first index with date >= targetDate
+  let lo=0, hi=arrDates.length-1, ans=-1;
+  const tt = targetDate.getTime();
+  while(lo<=hi){
+    const mid=(lo+hi)>>1;
+    const mt=arrDates[mid].getTime();
+    if(mt>=tt){ans=mid; hi=mid-1;}
+    else lo=mid+1;
+  }
+  return ans;
+}
+function firstNonNull(y){
+  for(let i=0;i<y.length;i++){ if(y[i]!=null && isFinite(y[i])) return {i, v:y[i]}; }
+  return null;
+}
+function dateToYMD(d){
+  const y=d.getFullYear();
+  const m=String(d.getMonth()+1).padStart(2,"0");
+  const dd=String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${dd}`;
+}
+
+/** ========= 4) UI: category chips ========= **/
+function renderChips(){
+  chips.innerHTML = "";
+  const make = (cat)=>{
+    const el=document.createElement("div");
+    el.className="chip"+(selectedCats.has(cat)?" on":"");
+    el.textContent=cat;
+    el.onclick=()=>{
+      if(selectedCats.has(cat)) selectedCats.delete(cat);
+      else selectedCats.add(cat);
+      if(selectedCats.size===0){ // never empty: keep at least one
+        selectedCats.add(cat);
+      }
+      renderChips();
+      renderList();
+    };
+    return el;
+  };
+  ALL_CATS.forEach(c=>chips.appendChild(make(c)));
+}
+
+/** ========= 5) UI: symbol list ========= **/
+function symMeta(sym){
+  const s = normSym(sym);
+  return META[s] || {name:"（自訂/未知）", cat:"其他｜自訂"};
+}
+function allSyms(){
+  if(!data) return [];
+  return Object.keys(data.series).sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+}
+function filterSyms(){
+  const qq = q.value.trim().toLowerCase();
+  const syms = allSyms().filter(sym=>{
+    const m = symMeta(sym);
+    const okCat = selectedCats.has(m.cat) || (m.cat==="其他｜自訂" && selectedCats.has("其他｜自訂"));
+    if(!okCat) return false;
+    if(!qq) return true;
+    const hay = `${sym} ${m.name} ${m.cat}`.toLowerCase();
+    return hay.includes(qq);
+  });
+  return syms;
+}
+function renderList(){
+  list.innerHTML = "";
+  if(!data){
+    list.innerHTML = `<div class="muted" style="padding:10px">尚未載入資料。</div>`;
+    return;
+  }
+  const syms = filterSyms();
+  if(syms.length===0){
+    list.innerHTML = `<div class="muted" style="padding:10px">沒有符合的 ETF。</div>`;
+    return;
+  }
+  syms.forEach(sym=>{
+    const m = symMeta(sym);
+    const row = document.createElement("label");
+    row.className="item";
+    const cb = document.createElement("input");
+    cb.type="checkbox";
+    cb.checked = selectedSyms.has(sym);
+    cb.onchange=()=>{
+      if(cb.checked) selectedSyms.add(sym);
+      else selectedSyms.delete(sym);
+      syncSelCount();
+      redraw();
+      syncCalcBtn();
+    };
+    const box = document.createElement("div");
+    box.style.flex="1";
+    box.innerHTML = `<div class="sym">${sym}</div><div class="desc">${m.name} · ${m.cat}</div>`;
+    row.appendChild(cb);
+    row.appendChild(box);
+    list.appendChild(row);
+  });
+  syncSelCount();
+}
+function syncSelCount(){
+  selCount.textContent = String(selectedSyms.size);
+}
+
+/** ========= 6) Parse CSV ========= **/
+function parseCSV(text){
+  return new Promise((resolve,reject)=>{
+    Papa.parse(text,{
+      header:true,
+      dynamicTyping:true,
+      skipEmptyLines:true,
+      complete:(res)=>{
+        if(res.errors && res.errors.length){
+          // tolerate minor issues but reject hard
+          const hard = res.errors.find(e=>e.code==="TooManyFields" || e.code==="UndetectableDelimiter");
+          if(hard) return reject(new Error(hard.message));
+        }
+        resolve(res.data);
+      }
+    });
+  });
+}
+
+function detectFormat(rows){
+  // if has columns: date + ticker + price -> long
+  if(!rows || !rows.length) return "unknown";
+  const cols = Object.keys(rows[0]).map(c=>String(c).trim().toLowerCase());
+  const hasDate = cols.includes("date") || cols.includes("日期");
+  const hasTicker = cols.includes("ticker") || cols.includes("symbol") || cols.includes("代碼") || cols.includes("標的");
+  const hasPrice = cols.includes("price") || cols.includes("close") || cols.includes("adjclose") || cols.includes("adj_close") || cols.includes("nav") || cols.includes("收盤") || cols.includes("淨值");
+  if(hasDate && hasTicker && hasPrice) return "long";
+  // else wide: has Date then many symbol columns
+  if(hasDate) return "wide";
+  return "unknown";
+}
+
+function buildDataFromWide(rows){
+  // rows: [{Date:..., SPY:..., QQQ:...}, ...]
+  const dateKey = Object.keys(rows[0]).find(k=>String(k).trim().toLowerCase()==="date" || String(k).trim()==="日期") || "Date";
+  const keys = Object.keys(rows[0]).filter(k=>k!==dateKey);
+  const series = {};
+  const dates = [];
+  rows.forEach(r=>{
+    const d = guessDate(r[dateKey]);
+    if(!d) return;
+    dates.push(d);
+    keys.forEach(k=>{
+      const sym = normSym(k);
+      series[sym] = series[sym] || {x:[], y:[]};
+      series[sym].x.push(d);
+      const v = r[k];
+      series[sym].y.push((v==null || v==="") ? null : Number(v));
+    });
+  });
+  // keep only symbols with enough points
+  Object.keys(series).forEach(s=>{
+    const nn = series[s].y.filter(v=>v!=null && isFinite(v)).length;
+    if(nn<5) delete series[s];
+  });
+  return {dates, series};
+}
+
+function buildDataFromLong(rows){
+  // rows: [{Date:..., Ticker:..., Price:...}]
+  const lk = (nameList)=>{
+    const cols = Object.keys(rows[0]);
+    for(const name of nameList){
+      const f = cols.find(k=>String(k).trim().toLowerCase()===name.toLowerCase() || String(k).trim()===name);
+      if(f) return f;
+    }
+    return null;
+  };
+  const dateKey = lk(["date","日期"]) || "Date";
+  const tickerKey = lk(["ticker","symbol","代碼","標的"]) || "Ticker";
+  const priceKey = lk(["price","close","adjclose","adj_close","nav","收盤","淨值"]) || "Price";
+
+  // collect all dates
+  const bySym = new Map(); // sym -> Map(date_ms -> price)
+  const allDatesSet = new Set();
+  rows.forEach(r=>{
+    const d = guessDate(r[dateKey]);
+    if(!d) return;
+    const sym = normSym(r[tickerKey]);
+    const p = r[priceKey];
+    const v = (p==null || p==="") ? null : Number(p);
+    if(!isFinite(v)) return;
+    const ms = d.getTime();
+    allDatesSet.add(ms);
+    if(!bySym.has(sym)) bySym.set(sym, new Map());
+    bySym.get(sym).set(ms, v);
+  });
+  const dates = Array.from(allDatesSet).sort((a,b)=>a-b).map(ms=>new Date(ms));
+  const series = {};
+  for(const [sym, mp] of bySym.entries()){
+    const x = dates.slice();
+    const y = x.map(d=> mp.get(d.getTime()) ?? null);
+    const nn = y.filter(v=>v!=null && isFinite(v)).length;
+    if(nn>=5) series[sym] = {x,y};
+  }
+  return {dates, series};
+}
+
+async function loadTextAsData(text){
+  const rows = await parseCSV(text);
+  const fmt = detectFormat(rows);
+  if(fmt==="unknown") throw new Error("CSV 欄位看不懂：請至少包含 Date 欄位。");
+  const built = fmt==="wide" ? buildDataFromWide(rows) : buildDataFromLong(rows);
+  if(!Object.keys(built.series).length) throw new Error("沒有找到足夠的價格序列（每檔至少 5 筆以上）。");
+  data = built;
+
+  // init categories: include "其他｜自訂" only if needed
+  const hasCustom = allSyms().some(s=>symMeta(s).cat==="其他｜自訂");
+  if(hasCustom && !ALL_CATS.includes("其他｜自訂")){
+    ALL_CATS.push("其他｜自訂");
+    ALL_CATS.sort();
+  }
+  selectedCats = new Set(ALL_CATS);
+
+  // auto-select top few
+  selectedSyms.clear();
+  const auto = allSyms().slice(0, Math.min(6, allSyms().length));
+  auto.forEach(s=>selectedSyms.add(s));
+
+  status.innerHTML = `已載入資料：<b>${allSyms().length}</b> 檔 ETF；資料筆數約 <b>${data.dates.length.toLocaleString("zh-Hant")}</b>。`;
+  renderChips();
+  renderList();
+  redraw();
+  syncCalcBtn();
+}
+
+/** ========= 7) Plotly draw ========= **/
+function getSeries(sym){
+  return data?.series?.[sym] || null;
+}
+function buildTrace(sym){
+  const s = getSeries(sym);
+  if(!s) return null;
+  const m = symMeta(sym);
+  const name = `${sym} · ${m.name}`;
+  if(viewMode==="price"){
+    return {
+      type:"scatter", mode:"lines", name,
+      x: s.x.map(d=>dateToYMD(d)),
+      y: s.y.map(v=>v==null?null:Number(v)),
+      hovertemplate: `<b>${name}</b><br>%{x}<br>價格：%{y:.2f}<extra></extra>`
+    };
+  }
+  // return mode: base = first non-null
+  const first = firstNonNull(s.y);
+  const base = first ? first.v : null;
+  const y = s.y.map(v=> (v==null || !isFinite(v) || base==null) ? null : (v/base)*100 );
+  return {
+    type:"scatter", mode:"lines", name,
+    x: s.x.map(d=>dateToYMD(d)),
+    y,
+    hovertemplate: `<b>${name}</b><br>%{x}<br>累積：%{y:.2f}<extra></extra>`
+  };
+}
+
+function redraw(){
+  const el = $("chart");
+  if(!data || selectedSyms.size===0){
+    Plotly.react(el, [], {
+      paper_bgcolor:"rgba(0,0,0,0)",
+      plot_bgcolor:"rgba(0,0,0,0)",
+      margin:{l:48,r:18,t:20,b:40},
+      xaxis:{visible:false},
+      yaxis:{visible:false},
+      annotations:[{text:"先上傳 CSV 或載入範例，然後勾選你要看的 ETF ✨",xref:"paper",yref:"paper",x:0.5,y:0.5,showarrow:false,font:{size:14,color:"rgba(234,240,255,.75)"}}]
+    }, {displaylogo:false, responsive:true});
+    range.textContent = "—";
+    return;
+  }
+
+  const traces = Array.from(selectedSyms).map(buildTrace).filter(Boolean);
+
+  // range
+  const xs = [];
+  traces.forEach(t=>{
+    if(t.x && t.x.length) { xs.push(t.x[0]); xs.push(t.x[t.x.length-1]); }
+  });
+  const minX = xs.length ? xs.reduce((a,b)=>a<b?a:b) : "—";
+  const maxX = xs.length ? xs.reduce((a,b)=>a>b?a:b) : "—";
+  range.textContent = (minX==="—") ? "—" : `${minX} ~ ${maxX}`;
+
+  Plotly.react(el, traces, {
+    paper_bgcolor:"rgba(0,0,0,0)",
+    plot_bgcolor:"rgba(0,0,0,0)",
+    margin:{l:54,r:18,t:22,b:40},
+    legend:{orientation:"h",x:0,y:1.1,font:{size:11,color:"rgba(234,240,255,.78)"}},
+    xaxis:{gridcolor:"rgba(255,255,255,.06)",tickfont:{color:"rgba(234,240,255,.75)"}},
+    yaxis:{gridcolor:"rgba(255,255,255,.06)",tickfont:{color:"rgba(234,240,255,.75)"}, title:viewMode==="price"?"Price":"Index (100=起點)"},
+  }, {displaylogo:false, responsive:true});
+}
+
+/** ========= 8) DCA calculator ========= **/
+function buildMonthlyDates(startDate, endDate){
+  // generate first day of each month between start and end (inclusive)
+  const out=[];
+  const d = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  const end = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
+  while(d<=end){
+    out.push(new Date(d));
+    d.setMonth(d.getMonth()+1);
+  }
+  return out;
+}
+
+function priceOnOrAfter(sym, date){
+  const s = getSeries(sym);
+  if(!s) return null;
+  const idx = nearestIndex(s.x, date);
+  if(idx<0) return null;
+  const v = s.y[idx];
+  return (v==null || !isFinite(v)) ? null : Number(v);
+}
+
+function lastPrice(sym){
+  const s = getSeries(sym);
+  if(!s) return null;
+  for(let i=s.y.length-1;i>=0;i--){
+    const v=s.y[i];
+    if(v!=null && isFinite(v)) return {date:s.x[i], price:Number(v)};
+  }
+  return null;
+}
+
+function xirr(cashflows){
+  // cashflows: [{t:Date, v:number}] where negative=invest, positive=final
+  // Newton-Raphson on annual rate
+  const days = (d)=>d.getTime()/86400000;
+  const t0 = days(cashflows[0].t);
+  const f = (rate)=>{
+    let sum=0;
+    for(const cf of cashflows){
+      const dt = (days(cf.t)-t0)/365.0;
+      sum += cf.v / Math.pow(1+rate, dt);
+    }
+    return sum;
+  };
+  const df = (rate)=>{
+    let sum=0;
+    for(const cf of cashflows){
+      const dt = (days(cf.t)-t0)/365.0;
+      if(dt===0) continue;
+      sum += (-dt) * cf.v / Math.pow(1+rate, dt+1);
+    }
+    return sum;
+  };
+
+  let rate = 0.08; // start guess
+  for(let i=0;i<60;i++){
+    const y = f(rate);
+    const dy = df(rate);
+    if(!isFinite(y) || !isFinite(dy) || Math.abs(dy)<1e-12) break;
+    const step = y/dy;
+    rate -= step;
+    if(rate<=-0.9999) rate = -0.9999;
+    if(Math.abs(step) < 1e-9) break;
+  }
+  const res = rate;
+  if(!isFinite(res)) return null;
+  return res;
+}
+
+function runDCA(){
+  const m = Number(monthly.value||0);
+  if(!data || !selectedSyms.size || !(m>0)) return;
+
+  // global start/end from selected set (intersection-ish): use earliest first non-null across all, and latest last price across all
+  let start = null;
+  let end = null;
+
+  const sel = Array.from(selectedSyms);
+  for(const sym of sel){
+    const s = getSeries(sym);
+    if(!s) continue;
+    const f1 = firstNonNull(s.y);
+    const lp = lastPrice(sym);
+    if(f1 && (!start || s.x[f1.i] < start)) start = s.x[f1.i];
+    if(lp && (!end || lp.date > end)) end = lp.date;
+  }
+  if(!start || !end) return;
+
+  const months = buildMonthlyDates(start, end);
+  const investedTotal = m * months.length;
+
+  // for each ETF compute shares bought, final value, IRR
+  const rows = [];
+  let aggEndValue = 0;
+
+  for(const sym of sel){
+    let shares = 0;
+    const cfs = [];
+    for(const md of months){
+      const p = priceOnOrAfter(sym, md);
+      if(p==null) continue; // skip if no price ever after
+      const buy = m / p;
+      shares += buy;
+      cfs.push({t: md, v: -m});
+    }
+    const lp = lastPrice(sym);
+    if(!lp) continue;
+    const endValue = shares * lp.price;
+    aggEndValue += endValue;
+    cfs.push({t: lp.date, v: endValue});
+
+    const irr = xirr(cfs);
+    rows.push({
+      sym,
+      invested: m * cfs.filter(x=>x.v<0).length,
+      endValue,
+      profit: endValue - (m * cfs.filter(x=>x.v<0).length),
+      irr
+    });
+  }
+
+  // show KPIs (aggregate across selected)
+  kpi.style.display = "grid";
+  tableWrap.style.display = "block";
+
+  const profitTotal = aggEndValue - investedTotal;
+  const rTotal = investedTotal>0 ? (profitTotal/investedTotal)*100 : 0;
+
+  k_in.textContent = fmtMoney(investedTotal);
+  k_out.textContent = fmtMoney(aggEndValue);
+  const sign = profitTotal>=0 ? "+" : "";
+  k_p.innerHTML = `<span class="${profitTotal>=0?'good':'warn'}">${sign}${fmtMoney(profitTotal)}</span> <span class="mini">（${rTotal.toFixed(2)}%）</span>`;
+
+  // table
+  rows.sort((a,b)=>b.endValue-a.endValue);
+  tbody.innerHTML = "";
+  rows.forEach(r=>{
+    const tr = document.createElement("tr");
+    const irrTxt = (r.irr==null) ? "—" : (r.irr*100).toFixed(2) + "%";
+    tr.innerHTML = `
+      <td><div class="sym">${r.sym}</div><div class="desc">${symMeta(r.sym).name}</div></td>
+      <td class="right">${fmtMoney(r.invested)}</td>
+      <td class="right">${fmtMoney(r.endValue)}</td>
+      <td class="right ${r.profit>=0?'good':'warn'}">${(r.profit>=0?"+":"")}${fmtMoney(r.profit)}</td>
+      <td class="right">${irrTxt}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function resetDCA(){
+  monthly.value = 0;
+  kpi.style.display = "none";
+  tableWrap.style.display = "none";
+  tbody.innerHTML = "";
+}
+
+/** ========= 9) Events ========= **/
+function setView(v){
+  viewMode=v;
+  if(v==="return"){
+    viewReturn.classList.add("primary");
+    viewPrice.classList.remove("primary");
+  }else{
+    viewPrice.classList.add("primary");
+    viewReturn.classList.remove("primary");
+  }
+  redraw();
+}
+
+function syncCalcBtn(){
+  btnCalc.disabled = !(data && selectedSyms.size>0 && Number(monthly.value||0)>0);
+}
+
+drop.addEventListener("click", ()=>file.click());
+drop.addEventListener("keydown", (e)=>{ if(e.key==="Enter"||e.key===" ") file.click(); });
+
+["dragenter","dragover"].forEach(ev=>{
+  drop.addEventListener(ev, (e)=>{ e.preventDefault(); drop.classList.add("drag"); });
+});
+["dragleave","drop"].forEach(ev=>{
+  drop.addEventListener(ev, (e)=>{ e.preventDefault(); drop.classList.remove("drag"); });
+});
+drop.addEventListener("drop", async (e)=>{
+  const f = e.dataTransfer.files?.[0];
+  if(!f) return;
+  await handleFile(f);
+});
+
+file.addEventListener("change", async ()=>{
+  if(file.files && file.files[0]) await handleFile(file.files[0]);
+  file.value="";
+});
+
+async function handleFile(f){
+  resetDCA();
+  status.textContent = "讀取中…";
+  const text = await f.text();
+  try{
+    await loadTextAsData(text);
+  }catch(err){
+    console.error(err);
+    status.innerHTML = `<span class="warn">讀取失敗：</span>${String(err.message||err)}`;
+    data=null;
+    Plotly.purge($("chart"));
+    redraw();
+  }
+}
+
+btnSample.addEventListener("click", async ()=>{
+  resetDCA();
+  status.textContent = "載入範例中…";
+  const res = await fetch("./sample_prices.csv");
+  const text = await res.text();
+  try{
+    await loadTextAsData(text);
+  }catch(err){
+    status.innerHTML = `<span class="warn">範例載入失敗：</span>${String(err.message||err)}`;
+  }
+});
+
+btnAll.addEventListener("click", ()=>{
+  if(!data) return;
+  filterSyms().forEach(s=>selectedSyms.add(s));
+  renderList();
+  redraw();
+  syncCalcBtn();
+});
+btnNone.addEventListener("click", ()=>{
+  selectedSyms.clear();
+  renderList();
+  redraw();
+  syncCalcBtn();
+});
+
+q.addEventListener("input", renderList);
+
+viewReturn.addEventListener("click", ()=>setView("return"));
+viewPrice.addEventListener("click", ()=>setView("price"));
+
+monthly.addEventListener("input", ()=>{ syncCalcBtn(); });
+
+btnCalc.addEventListener("click", ()=>{
+  runDCA();
+});
+
+btnReset.addEventListener("click", ()=>{
+  selectedSyms.clear();
+  if(data){
+    const auto = allSyms().slice(0, Math.min(6, allSyms().length));
+    auto.forEach(s=>selectedSyms.add(s));
+  }
+  resetDCA();
+  renderChips();
+  renderList();
+  redraw();
+  syncCalcBtn();
+});
+
+// init chips with meta categories even before data
+renderChips();
+redraw();
+</script>
+</body>
+</html>
